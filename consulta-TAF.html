@@ -1,0 +1,1737 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="theme-color" content="#0f172a" />
+  <meta name="color-scheme" content="light" />
+  <meta name="robots" content="noindex, nofollow" />
+  <title>Consulta · Ata TAF e BOps — BPMRv</title>
+  <link rel="icon" type="image/png" href="icone.png" />
+
+  <!-- Firebase carregado sob demanda (SDK modular + Firestore Lite: bem menor que o SDK compat) -->
+  <link rel="preconnect" href="https://www.gstatic.com" crossorigin />
+  <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js" />
+  <link rel="modulepreload" href="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-lite.js" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet" />
+
+  <style>
+    :root {
+      --navy: #0f172a;
+      --navy-2: #1e293b;
+      --ink: #0f172a;
+      --ink-soft: #334155;
+      --muted: #64748b;
+      --bg: #f1f5f9;
+      --surface: #ffffff;
+      --surface-subtle: #f8fafc;
+      --ln: #e2e8f0;
+      --ln-strong: #cbd5e1;
+      --emerald: #10b981;
+      --emerald-dark: #047857;
+      --emerald-soft: #d1ffe9;
+      --ok-bg: #d1fae5;
+      --ok-tx: #065f46;
+      --no: #e11d48;
+      --no-bg: #ffe4e6;
+      --no-tx: #9f1239;
+      --warn: #f59e0b;
+      --warn-bg: #fef3c7;
+      --warn-tx: #92400e;
+      --hdr-h: 56px;
+      --nav-h: 62px;
+      --radius: 14px;
+      --shadow: 0 1px 2px rgba(15, 23, 42, 0.05), 0 1px 3px rgba(15, 23, 42, 0.04);
+    }
+
+    *, *::before, *::after { box-sizing: border-box; }
+    [hidden] { display: none !important; }
+
+    html { overflow-x: clip; -webkit-text-size-adjust: 100%; }
+
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--ink);
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      font-size: 14px;
+      line-height: 1.45;
+      overflow-x: clip;
+      -webkit-font-smoothing: antialiased;
+      -webkit-tap-highlight-color: rgba(16, 185, 129, 0.16);
+    }
+
+    button, select, input { font: inherit; color: inherit; }
+    button { touch-action: manipulation; }
+
+    :focus-visible { outline: 2px solid var(--emerald); outline-offset: 2px; }
+
+    .num {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .sr-only {
+      position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0;
+      overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0;
+    }
+
+    .ic {
+      width: 18px; height: 18px; flex: none;
+      fill: none; stroke: currentColor; stroke-width: 2;
+      stroke-linecap: round; stroke-linejoin: round;
+    }
+
+    /* ───────── Cabeçalho ───────── */
+    .topbar {
+      position: sticky; top: 0; z-index: 50;
+      background: var(--navy); color: #ffffff;
+      border-bottom: 1px solid var(--navy-2);
+      padding-top: env(safe-area-inset-top, 0px);
+    }
+
+    .topbar-inner {
+      max-width: 1280px; margin: 0 auto;
+      height: var(--hdr-h); padding: 0 12px;
+      display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    }
+
+    .brand { display: flex; align-items: center; gap: 10px; min-width: 0; }
+
+    .logo {
+      width: 38px; height: 38px; border-radius: 10px; flex: none;
+      background: rgba(16, 185, 129, 0.14);
+      border: 1px solid rgba(52, 211, 153, 0.35);
+      color: #34d399; display: grid; place-items: center;
+    }
+    .logo .ic { width: 20px; height: 20px; }
+
+    .brand-txt { min-width: 0; }
+
+    .brand h1 {
+      margin: 0; font-size: 15.5px; font-weight: 700; letter-spacing: -0.01em; line-height: 1.2;
+      white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    }
+
+    .status {
+      margin: 1px 0 0; display: flex; align-items: center; gap: 6px;
+      font-size: 11.5px; color: #94a3b8; min-width: 0;
+    }
+    .status > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: #94a3b8; flex: none; }
+    .dot[data-state="ok"] { background: #34d399; }
+    .dot[data-state="loading"] { background: #fbbf24; animation: pulse 1.2s ease-in-out infinite; }
+    .dot[data-state="error"] { background: #fb7185; }
+
+    @keyframes pulse { 50% { opacity: 0.35; } }
+    @keyframes spin { to { transform: rotate(360deg); } }
+
+    .top-actions { display: flex; align-items: center; gap: 8px; flex: none; }
+
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      min-height: 40px; padding: 6px 12px; border-radius: 10px;
+      border: 1px solid var(--ln-strong); background: #fff; color: var(--ink);
+      font-size: 13px; font-weight: 700; cursor: pointer; white-space: nowrap;
+      transition: background-color 0.15s, border-color 0.15s;
+    }
+    .btn:hover { background: var(--surface-subtle); border-color: #94a3b8; }
+
+    .btn-export { background: var(--emerald); border-color: var(--emerald); color: #022c22; }
+    .btn-export:hover { background: #34d399; border-color: #34d399; }
+    .btn-export .lbl-long { display: none; }
+
+    .icon-btn {
+      width: 40px; height: 40px; border-radius: 10px; flex: none;
+      display: grid; place-items: center; cursor: pointer;
+      background: var(--navy-2); border: 1px solid #334155; color: #f8fafc;
+      transition: background-color 0.15s;
+    }
+    .icon-btn:hover { background: #334155; }
+    .icon-btn[aria-busy="true"] .ic { animation: spin 0.9s linear infinite; }
+
+    .menu { position: relative; }
+
+    .menu-list {
+      position: fixed;
+      top: calc(var(--hdr-h) + 8px);
+      right: 12px;
+      width: min(300px, calc(100vw - 24px));
+      background: #fff; color: var(--ink);
+      border: 1px solid var(--ln); border-radius: 12px; padding: 6px;
+      box-shadow: 0 16px 38px rgba(15, 23, 42, 0.24); z-index: 120;
+    }
+    .menu-list button {
+      display: block; width: 100%; text-align: left; padding: 10px 12px;
+      border: 0; border-radius: 8px; background: none; cursor: pointer;
+      font-weight: 600; font-size: 13.5px; line-height: 1.3;
+    }
+    .menu-list button:hover, .menu-list button:focus-visible { background: var(--surface-subtle); }
+    .menu-list small { display: block; font-weight: 400; font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+    /* ───────── Navegação por abas ───────── */
+    .tabs {
+      position: fixed; left: 0; right: 0; bottom: 0; z-index: 40;
+      background: var(--surface); border-top: 1px solid var(--ln);
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+      box-shadow: 0 -4px 16px rgba(15, 23, 42, 0.06);
+    }
+    .tabs-inner {
+      display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
+      max-width: 1280px; margin: 0 auto;
+    }
+    .tab {
+      position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 3px; min-height: var(--nav-h); padding: 6px 2px;
+      color: var(--muted); font-size: 11px; font-weight: 600; text-decoration: none;
+      transition: color 0.15s ease, transform 0.15s ease;
+    }
+    .tab .ic { width: 21px; height: 21px; }
+    .tab[aria-current="page"] { color: var(--emerald-dark); }
+    .tab[aria-current="page"]::before {
+      content: ""; position: absolute; top: 0; left: 22%; right: 22%; height: 3px;
+      border-radius: 0 0 3px 3px; background: var(--emerald);
+    }
+    .tab-count {
+      position: absolute; top: 6px; left: calc(50% + 7px);
+      min-width: 17px; height: 17px; padding: 0 4px; border-radius: 9px;
+      background: var(--warn); color: #451a03; font-size: 10px; font-weight: 700;
+      display: grid; place-items: center;
+    }
+
+    /* ───────── Barra flutuante estilo Instagram no celular ───────── */
+    @media screen and (max-width: 819px) {
+      .tabs {
+        left: 12px;
+        right: 12px;
+        bottom: calc(10px + env(safe-area-inset-bottom, 0px));
+        border: 1px solid rgba(203, 213, 225, 0.92);
+        border-radius: 30px;
+        background: rgba(255, 255, 255, 0.5);
+        backdrop-filter: blur(14px);
+        -webkit-backdrop-filter: blur(14px);
+        padding: 4px;
+        box-shadow: 0 10px 28px rgba(15, 23, 42, 0.16), 0 2px 6px rgba(15, 23, 42, 0.08);
+      }
+
+      .tabs-inner {
+        gap: 2px;
+      }
+
+      .tab {
+        min-height: 54px;
+        padding: 5px 2px;
+        border-radius: 30px;
+        font-size: 10px;
+        font-weight: 700;
+        gap: 2px;
+      }
+
+      .tab:active {
+        transform: scale(0.95);
+      }
+
+      .tab .ic {
+        width: 19px;
+        height: 19px;
+      }
+
+      .tab[aria-current="page"] {
+        background: var(--emerald-soft);
+        color: var(--emerald-dark);
+      }
+
+      .tab[aria-current="page"]::before {
+        display: none;
+      }
+
+      .tab-count {
+        top: 4px;
+        left: calc(50% + 6px);
+        min-width: 15px;
+        height: 15px;
+        padding: 0 3px;
+        font-size: 9px;
+      }
+    }
+
+    /* ───────── Layout ───────── */
+    .container {
+      max-width: 1280px; margin: 0 auto;
+      padding: 14px 12px calc(var(--nav-h) + 36px + env(safe-area-inset-bottom, 0px));
+      display: grid; gap: 14px;
+    }
+
+    .aviso {
+      display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+      background: var(--no-bg); color: var(--no-tx); border: 1px solid #fecdd3;
+      border-radius: 12px; padding: 10px 12px; font-weight: 600;
+    }
+    .aviso button {
+      border: 1px solid #fda4af; background: #fff; color: var(--no-tx);
+      border-radius: 8px; padding: 6px 12px; font-weight: 700; cursor: pointer;
+    }
+
+    .ctx { display: grid; gap: 8px; align-items: end; }
+    .ctx label { display: block; font-size: 12px; font-weight: 600; color: var(--ink-soft); margin-bottom: 5px; }
+    .ctx-note { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
+    .ctx-note .ic { width: 14px; height: 14px; }
+
+    .sel, .in {
+      width: 100%; min-height: 44px;
+      border: 1px solid var(--ln-strong); border-radius: 10px; background: #fff;
+      font-size: 16px; padding: 8px 11px;
+    }
+    .sel { font-weight: 600; text-overflow: ellipsis; }
+
+    .panel {
+      background: var(--surface); border: 1px solid var(--ln);
+      border-radius: var(--radius); padding: 14px; box-shadow: var(--shadow); min-width: 0;
+    }
+
+    .panel-head {
+      display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap;
+      gap: 10px; margin-bottom: 12px;
+    }
+    .panel-head > div:first-child { min-width: 0; flex: 1 1 220px; }
+    .panel-head h2 { margin: 0; font-size: 16px; font-weight: 700; letter-spacing: -0.01em; overflow-wrap: anywhere; }
+    .panel-head p { margin: 3px 0 0; font-size: 12.5px; color: var(--muted); }
+    .print-num { display: none; }
+
+    .pair { display: grid; gap: 14px; align-items: start; }
+
+    /* ───────── Pílulas / segmentado ───────── */
+    .pills-scroll { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+    .pills-scroll::-webkit-scrollbar { display: none; }
+
+    .view-pills {
+      display: inline-flex; background: #e2e8f0; padding: 4px; border-radius: 11px; gap: 4px; white-space: nowrap;
+    }
+    .pill {
+      border: 0; background: transparent; color: var(--ink-soft);
+      font-size: 12.5px; font-weight: 600; padding: 8px 12px; border-radius: 8px;
+      cursor: pointer; white-space: nowrap; min-height: 34px;
+    }
+    .pill[aria-pressed="true"] { background: var(--navy); color: #fff; }
+
+    /* ───────── Meta da Ata ───────── */
+    .ata-meta { display: grid; gap: 12px; }
+    .ata-meta h2 { margin: 8px 0 2px; font-size: 18px; font-weight: 700; letter-spacing: -0.015em; overflow-wrap: anywhere; }
+    .ata-meta small { color: var(--muted); font-size: 12.5px; display: block; }
+    .badges { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+
+    .badge {
+      display: inline-flex; align-items: center; padding: 3px 10px; border-radius: 999px;
+      font-size: 11.5px; font-weight: 700; border: 1px solid transparent; max-width: 100%;
+    }
+    .badge.ativa { background: var(--ok-bg); color: var(--ok-tx); border-color: #34d399; }
+    .badge.encerrada { background: #e2e8f0; color: #1e293b; border-color: var(--ln-strong); }
+    .badge.bcg { background: #dbeafe; color: #1e3a8a; border-color: #93c5fd; }
+    .badge.warn { background: var(--warn-bg); color: var(--warn-tx); border-color: #fcd34d; }
+
+    .comissao { border: 1px solid var(--ln); border-radius: 12px; background: var(--surface-subtle); }
+    .comissao summary {
+      list-style: none; cursor: pointer; padding: 11px 12px; min-height: 44px;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      font-weight: 600; font-size: 13px;
+    }
+    .comissao summary::-webkit-details-marker { display: none; }
+    .comissao summary .ic { transition: transform 0.2s; color: var(--muted); }
+    .comissao[open] summary .ic { transform: rotate(180deg); }
+    .comissao-lista { display: grid; padding: 0 12px 8px; font-size: 12.5px; }
+    .comissao-item { padding: 7px 0; border-top: 1px dashed var(--ln-strong); overflow-wrap: anywhere; }
+
+    /* ───────── Situação do efetivo ───────── */
+    .dist {
+      display: flex; gap: 2px; height: 12px; border-radius: 999px; overflow: hidden; background: var(--ln);
+    }
+    .dist span { min-width: 0; transition: flex-grow 0.3s ease; }
+    .dist .s-apto { background: var(--emerald); }
+    .dist .s-inapto { background: var(--no); }
+    .dist .s-na { background: var(--warn); }
+    .dist .s-pend { background: var(--ln-strong); }
+
+    .kpis { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 14px; }
+
+    .kpi {
+      display: grid; gap: 2px; text-align: left; min-width: 0;
+      background: var(--surface-subtle); border: 1px solid var(--ln); border-radius: 12px;
+      padding: 11px 12px; cursor: pointer; transition: background-color 0.15s, border-color 0.15s;
+    }
+    .kpi:hover { background: #fff; border-color: var(--ln-strong); }
+    .kpi-total { grid-column: 1 / -1; }
+    .kpi-label { display: flex; align-items: center; gap: 7px; font-size: 12.5px; font-weight: 600; color: var(--ink-soft); }
+    .kpi-dot { width: 9px; height: 9px; border-radius: 3px; flex: none; background: var(--ink-soft); }
+    .kpi-dot.apto { background: var(--emerald); }
+    .kpi-dot.inapto { background: var(--no); }
+    .kpi-dot.na { background: var(--warn); }
+    .kpi-dot.pend { background: var(--ln-strong); }
+    .kpi b { font-size: 24px; font-weight: 700; line-height: 1.15; }
+    .kpi small { font-size: 12px; color: var(--muted); }
+
+    /* ───────── Filtros ───────── */
+    .filters { display: grid; gap: 8px; margin-bottom: 12px; }
+    .filters-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+
+    .search { position: relative; display: block; }
+    .search .ic { position: absolute; left: 12px; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
+    .search .in { padding-left: 38px; }
+
+    .link-btn {
+      justify-self: start; border: 0; background: none; padding: 6px 2px;
+      color: var(--emerald-dark); font-weight: 700; font-size: 13px; cursor: pointer; text-decoration: underline;
+    }
+
+    /* ───────── Tabela de avaliados ───────── */
+    .tw { overflow-x: auto; border: 1px solid var(--ln); border-radius: 12px; }
+
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+
+    th {
+      background: var(--surface-subtle); color: var(--muted);
+      font-size: 11.5px; font-weight: 600; text-align: left;
+      padding: 10px 10px; border-bottom: 1px solid var(--ln); white-space: nowrap;
+    }
+    td { padding: 9px 10px; border-top: 1px solid var(--ln); vertical-align: middle; }
+    tbody tr:first-child td { border-top: 0; }
+    tbody tr:nth-child(even) td { background: #fafcff; }
+
+    .c { text-align: center; }
+    .mut { color: var(--muted); }
+    td small { display: block; color: var(--muted); font-size: 12px; }
+
+    .col-prova { white-space: nowrap; }
+    .col-prova .lbl { display: block; font-size: 11px; color: var(--muted); }
+    .col-prova .pts { display: block; font-size: 11.5px; color: var(--emerald-dark); }
+
+    .st {
+      display: inline-block; padding: 3px 8px; border-radius: 6px;
+      font-size: 11px; font-weight: 700; letter-spacing: 0.02em; white-space: nowrap;
+      text-align: center;
+    }
+    .st.ok { background: var(--ok-bg); color: var(--ok-tx); border: 1px solid #a7f3d0; }
+    .st.no { background: var(--no-bg); color: var(--no-tx); border: 1px solid #fecdd3; }
+
+    .chip {
+      display: inline-flex; align-items: center; justify-content: center;
+      padding: 4px 10px; border-radius: 999px;
+      font-size: 11px; font-weight: 700; line-height: 1.25;
+      text-align: center;
+      background: #f1f5f9; color: var(--ink-soft); border: 1px solid var(--ln);
+    }
+    .chip.amber { background: var(--warn-bg); color: var(--warn-tx); border-color: #fcd34d; }
+    .chip.rose { background: var(--no-bg); color: var(--no-tx); border-color: #fecdd3; }
+
+    /* ───────── Listas simples (não avaliados, ausentes, pendentes) ───────── */
+    .rows { list-style: none; margin: 0; padding: 0; border: 1px solid var(--ln); border-radius: 12px; overflow: hidden; }
+    .row {
+      display: grid; grid-template-columns: 30px minmax(0, 1fr) minmax(92px, 200px);
+      gap: 10px; align-items: center;
+      padding: 10px 12px; border-top: 1px solid var(--ln);
+    }
+    .row:first-child { border-top: 0; }
+    .row:nth-child(even) { background: #fafcff; }
+    .row .ord { font-size: 12px; color: var(--muted); }
+    .who { min-width: 0; }
+    .who b { display: block; overflow-wrap: break-word; word-break: normal; font-weight: 600; }
+    .who small { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
+    .row .chip { justify-self: center; width: 100%; max-width: 200px; text-align: center; }
+
+    .empty { text-align: center; padding: 22px 12px; color: var(--muted); font-size: 13px; margin: 0; }
+    .empty b { display: block; color: var(--ink-soft); margin-bottom: 2px; }
+
+    /* ───────── BOps ───────── */
+    .bops-resumo {
+      display: grid; gap: 12px; background: var(--surface-subtle);
+      border: 1px solid var(--ln); border-radius: 12px; padding: 12px 14px; margin-bottom: 12px;
+    }
+    .bops-resumo .big { font-size: 26px; font-weight: 700; color: var(--emerald-dark); }
+
+    .prog-top { display: flex; justify-content: space-between; gap: 8px; font-size: 12.5px; font-weight: 600; color: var(--ink-soft); margin-bottom: 6px; }
+    .prog-track { height: 10px; background: #e2e8f0; border-radius: 999px; overflow: hidden; }
+    .prog-fill { height: 100%; width: 0; background: linear-gradient(90deg, var(--emerald-dark), var(--emerald)); border-radius: 999px; transition: width 0.3s ease; }
+
+    .bops-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; }
+    .bop {
+      background: #fff; border: 1px dashed var(--ln-strong); border-radius: 12px;
+      padding: 12px 13px; display: grid; gap: 4px; min-width: 0;
+    }
+    .bop.enviada { background: var(--emerald-soft); border: 1px solid #34d399; }
+    .bop-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .bop h3 { margin: 0; font-size: 14.5px; font-weight: 700; overflow-wrap: anywhere; }
+    .bop-meta { font-size: 12px; color: var(--muted); }
+    .bop.enviada .bop-meta { color: var(--ok-tx); font-weight: 600; }
+
+    .mini-bops { display: grid; gap: 12px; }
+
+    /* ───────── Visibilidade por aba (somente tela) ───────── */
+    @media screen {
+      .view:not(.is-active) { display: none; }
+    }
+
+    /* ───────── Celular: tabela vira cartões e lista simples quebra linha ───────── */
+    @media screen and (max-width: 719px) {
+      .btn-export .lbl-short { display: inline; }
+
+      .row {
+        grid-template-columns: 28px minmax(0, 1fr);
+        gap: 6px 10px;
+        align-items: start;
+      }
+      .row .ord {
+        padding-top: 2px;
+      }
+      .row .chip {
+        grid-column: 2;
+        justify-self: start;
+        width: auto;
+        max-width: 100%;
+        margin-top: 4px;
+      }
+
+      .tw { border: 0; border-radius: 0; overflow: visible; }
+      .tbl, .tbl tbody { display: block; }
+      .tbl thead {
+        position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0);
+      }
+      .tbl tr {
+        display: grid;
+        grid-template-columns: 26px repeat(5, minmax(0, 1fr));
+        gap: 8px 6px;
+        background: #fff;
+        border: 1px solid var(--ln);
+        border-left: 4px solid var(--emerald);
+        border-radius: 12px;
+        padding: 11px 12px;
+        margin-bottom: 10px;
+      }
+      .tbl tr.is-inapto { border-left-color: var(--no); }
+      .tbl td { display: block; border: 0; padding: 0; background: none !important; text-align: left; }
+
+      .col-ord { grid-column: 1; align-self: start; padding-top: 2px !important; }
+      .col-mil { grid-column: 2 / 6; }
+      .col-par { grid-column: 6; justify-self: end; align-self: start; }
+      .col-per, .col-prova, .col-sum { order: 1; }
+      .col-per { grid-column: 1 / -1; display: flex !important; align-items: center; gap: 8px; flex-wrap: wrap; }
+      .col-per small { display: inline; }
+      .col-prova {
+        grid-column: span 2; border-top: 1px solid var(--ln) !important; padding-top: 8px !important; text-align: left !important;
+      }
+      .col-sum {
+        display: flex !important;
+        align-items: baseline;
+        gap: 6px;
+        background: var(--surface-subtle) !important;
+        border-radius: 8px;
+        padding: 6px 8px !important;
+      }
+
+      .col-sum[data-label="Soma"] {
+        color: #1e40af;
+        font-weight: 700;
+      }
+
+      .col-sum[data-label="Média"],
+      .col-sum[data-label="Média"] b {
+        color: #1e40af;
+        font-weight: 700;
+      }
+
+      .col-sum::before {
+        content: attr(data-label) ":";
+        color: var(--muted);
+        font-size: 12px;
+        font-family: 'Inter', sans-serif;
+      }
+
+      .col-sum[data-label="Soma"] {
+        grid-column: 1 / 4;
+        justify-content: flex-end;
+      }
+
+      .col-sum[data-label="Média"] {
+        grid-column: 4 / -1;
+        justify-content: flex-start;
+      }
+    }
+
+    /* ───────── Tablet e desktop ───────── */
+    @media (min-width: 720px) {
+      .topbar-inner { padding: 0 18px; }
+      .btn-export .lbl-long { display: inline; }
+      .btn-export .lbl-short { display: none; }
+
+      .sel, .in { font-size: 14px; min-height: 42px; }
+
+      .ctx { grid-template-columns: minmax(280px, 440px) 1fr; }
+      .ctx-note { justify-self: end; }
+
+      .kpis { grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }
+      .kpi-total { grid-column: auto; }
+
+      .filters { grid-template-columns: minmax(0, 2fr) auto minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 10px; }
+      .filters-row { display: contents; }
+      .filters .link-btn { grid-column: 1 / -1; }
+
+      .bops-resumo { grid-template-columns: auto minmax(240px, 460px); justify-content: space-between; align-items: center; padding: 14px 16px; }
+      .bops-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+      .mini-bops { grid-template-columns: 1fr auto; align-items: center; }
+    }
+
+    @media (min-width: 820px) {
+      .tabs {
+        position: sticky; top: var(--hdr-h); bottom: auto; border-top: 0;
+        border-bottom: 1px solid var(--ln); box-shadow: none; padding-bottom: 0;
+      }
+      .tabs-inner { display: flex; gap: 4px; padding: 0 12px; }
+      .tab { flex-direction: row; gap: 8px; min-height: 48px; padding: 0 14px; font-size: 13.5px; }
+      .tab .ic { width: 18px; height: 18px; }
+      .tab[aria-current="page"]::before { top: auto; bottom: -1px; left: 10px; right: 10px; height: 3px; border-radius: 3px 3px 0 0; }
+      .tab:hover { color: var(--ink); }
+      .tab-count { position: static; }
+
+      .container { padding: 20px 18px 56px; gap: 16px; }
+      .panel { padding: 18px 20px; border-radius: 16px; }
+    }
+
+    @media (min-width: 960px) {
+      .pair { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
+      .bops-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    }
+
+    @media (min-width: 1180px) {
+      .bops-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { animation: none !important; transition: none !important; }
+    }
+
+    /* ───────── Impressão (PDF) ───────── */
+    .print-only-header { display: none; }
+
+    @media print {
+      @page { size: A4 portrait; margin: 12mm 10mm; }
+
+      * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+
+      body { background: #fff; font-size: 10px; overflow: visible; }
+
+      .noprint, .topbar, .tabs, .filters, .pills-scroll, .aviso { display: none !important; }
+
+      .container { max-width: none; padding: 0; gap: 14px; display: block; }
+      .container > * + * { margin-top: 14px; }
+
+      .print-only-header { display: block; border-bottom: 2px solid var(--navy); padding-bottom: 8px; margin-bottom: 10px; }
+      .print-only-header .om { font-size: 9px; font-weight: 700; letter-spacing: 0.1em; color: var(--emerald-dark); margin: 0 0 2px; }
+      .print-only-header h1 { margin: 0; font-size: 16px; font-weight: 700; color: var(--navy); }
+      .print-only-header p:last-child { margin: 3px 0 0; font-size: 9.5px; color: var(--ink-soft); }
+
+      .print-num { display: inline; }
+
+      .panel {
+        padding: 10px 12px;
+        border-radius: 8px;
+        box-shadow: none;
+        break-inside: auto;
+        page-break-inside: auto;
+      }
+
+      .panel-head {
+        break-inside: avoid;
+        page-break-inside: avoid;
+        break-after: avoid;
+        page-break-after: avoid;
+      }
+
+      .rows {
+        overflow: visible;
+        border-radius: 8px;
+      }
+
+      .row {
+        grid-template-columns: 26px minmax(0, 1fr) minmax(96px, 168px);
+        gap: 8px;
+        padding: 6px 8px;
+        break-inside: avoid;
+        page-break-inside: avoid;
+      }
+
+      .row .chip {
+        justify-self: center;
+        align-self: center;
+        width: 100%;
+        max-width: 168px;
+        padding: 3px 6px;
+        font-size: 8.5px;
+        line-height: 1.25;
+        text-align: center;
+      }
+
+      .kpis, .bop, tr {
+        break-inside: avoid;
+        page-break-inside: avoid;
+      }
+
+      .tw { overflow: visible; border-radius: 8px; }
+      table { font-size: 9px; }
+      th, td { padding: 5px 6px; }
+
+      .pair {
+        display: block;
+      }
+
+      .pair > .panel + .panel {
+        margin-top: 14px;
+        break-before: page;
+        page-break-before: always;
+      }
+
+      .kpis { display: grid; grid-template-columns: repeat(5, 1fr); }
+      .kpi { padding: 6px 8px; }
+      .kpi b { font-size: 16px; }
+      .bops-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+      .comissao summary .ic { display: none; }
+
+      body[data-print="ata"] .view:not([data-p~="ata"]),
+      body[data-print="pendentes"] .view:not([data-p~="pendentes"]),
+      body[data-print="bops"] .view:not([data-p~="bops"]),
+      body[data-print="completo"] .view:not([data-p~="completo"]) { display: none !important; }
+    }
+  </style>
+</head>
+<body data-view="resumo" data-print="completo">
+  <!-- Ícones reutilizáveis -->
+  <svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+    <defs>
+      <symbol id="i-shield" viewBox="0 0 24 24"><path d="M9 12l2 2 4-4m5.6-4A12 12 0 0112 2.9 12 12 0 013.4 6 12 12 0 003 9c0 5.6 3.8 10.3 9 11.6 5.2-1.3 9-6 9-11.6 0-1-.1-2-.4-3z"/></symbol>
+      <symbol id="i-print" viewBox="0 0 24 24"><path d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4H7v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/></symbol>
+      <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></symbol>
+      <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+      <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></symbol>
+      <symbol id="i-lock" viewBox="0 0 24 24"><rect width="18" height="11" x="3" y="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></symbol>
+      <symbol id="i-dash" viewBox="0 0 24 24"><rect width="7" height="9" x="3" y="3" rx="1"/><rect width="7" height="5" x="14" y="3" rx="1"/><rect width="7" height="9" x="14" y="12" rx="1"/><rect width="7" height="5" x="3" y="16" rx="1"/></symbol>
+      <symbol id="i-check" viewBox="0 0 24 24"><rect width="8" height="4" x="8" y="2" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="m9 14 2 2 4-4"/></symbol>
+      <symbol id="i-userx" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="17" x2="22" y1="8" y2="13"/><line x1="22" x2="17" y1="8" y2="13"/></symbol>
+      <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></symbol>
+      <symbol id="i-pin" viewBox="0 0 24 24"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></symbol>
+    </defs>
+  </svg>
+
+  <header class="topbar">
+    <div class="topbar-inner">
+      <div class="brand">
+        <div class="logo" aria-hidden="true"><svg class="ic"><use href="#i-shield"/></svg></div>
+        <div class="brand-txt">
+          <h1>Consulta TAF</h1>
+          <p class="status" role="status" aria-live="polite">
+            <span class="dot" id="status-dot" data-state="loading"></span>
+            <span id="status-texto">BPMRv · Carregando dados…</span>
+          </p>
+        </div>
+      </div>
+
+      <div class="top-actions noprint">
+        <button type="button" class="icon-btn" id="btn-atualizar" aria-label="Atualizar dados" title="Atualizar dados">
+          <svg class="ic"><use href="#i-refresh"/></svg>
+        </button>
+        <div class="menu">
+          <button type="button" class="btn btn-export" id="btn-pdf" aria-haspopup="true" aria-expanded="false" aria-controls="menu-pdf">
+            <svg class="ic"><use href="#i-print"/></svg>
+            <span class="lbl-long">Exportar PDF</span><span class="lbl-short">PDF</span>
+            <svg class="ic"><use href="#i-chevron"/></svg>
+          </button>
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <nav class="tabs noprint" aria-label="Seções do sistema">
+    <div class="tabs-inner">
+      <a class="tab" href="#resumo" data-tab="resumo"><svg class="ic" aria-hidden="true"><use href="#i-dash"/></svg><span>Resumo</span></a>
+      <a class="tab" href="#avaliados" data-tab="avaliados"><svg class="ic" aria-hidden="true"><use href="#i-check"/></svg><span>Avaliados</span></a>
+      <a class="tab" href="#ausencias" data-tab="ausencias"><svg class="ic" aria-hidden="true"><use href="#i-userx"/></svg><span>Ausências</span><span class="tab-count num" data-badge="ausencias" hidden></span></a>
+      <a class="tab" href="#pendentes" data-tab="pendentes"><svg class="ic" aria-hidden="true"><use href="#i-clock"/></svg><span>Pendentes</span><span class="tab-count num" data-badge="pendentes" hidden></span></a>
+      <a class="tab" href="#bops" data-tab="bops"><svg class="ic" aria-hidden="true"><use href="#i-pin"/></svg><span>BOps</span><span class="tab-count num" data-badge="bops" hidden></span></a>
+    </div>
+  </nav>
+
+  <main class="container" id="conteudo">
+    <noscript><p class="aviso">Ative o JavaScript do navegador para consultar os dados.</p></noscript>
+
+    <div class="aviso noprint" id="aviso" role="alert" hidden>
+      <span id="aviso-texto"></span>
+      <button type="button" id="btn-tentar-novamente">Tentar novamente</button>
+    </div>
+
+    <div class="print-only-header">
+      <p class="om">BATALHÃO DE POLÍCIA MILITAR RODOVIÁRIA - BPMRV</p>
+      <h1 id="print-titulo">CONSULTA - ATA TAF E SITUAÇÃO DAS BOPS</h1>
+      <p id="print-subtitulo"></p>
+    </div>
+
+    <!-- Ata consultada: vale para todas as abas -->
+    <section class="ctx noprint" aria-label="Ata consultada">
+      <div>
+        <label for="seletor-ata">Ata consultada</label>
+        <select id="seletor-ata" class="sel"><option value="">Carregando atas…</option></select>
+      </div>
+      <span class="ctx-note"><svg class="ic" aria-hidden="true"><use href="#i-lock"/></svg>Modo somente consulta</span>
+    </section>
+
+    <!-- ═════ RESUMO ═════ -->
+    <section id="secao-ata-meta" class="panel view" data-view="resumo" data-p="ata pendentes completo" aria-label="Dados da Ata">
+      <div class="ata-meta" id="ata-meta-box"><p class="empty">Carregando informações da Ata…</p></div>
+    </section>
+
+    <section id="secao-kpis" class="panel view" data-view="resumo" data-p="ata completo" aria-labelledby="h-situacao">
+      <div class="panel-head">
+        <div>
+          <h2 id="h-situacao">Situação do efetivo</h2>
+          <p id="kpi-resumo">Toque em um indicador para ver a lista.</p>
+        </div>
+      </div>
+      <div class="dist" id="dist" role="img" aria-label="Distribuição da situação do efetivo"></div>
+      <div class="kpis">
+        <button type="button" class="kpi kpi-total" data-ir="avaliados" data-status="ALL">
+          <span class="kpi-label"><span class="kpi-dot"></span>Avaliados</span>
+          <b class="num" id="kpi-avaliados">—</b>
+          <small id="kpi-avaliados-sub">&nbsp;</small>
+        </button>
+        <button type="button" class="kpi" data-ir="avaliados" data-status="APTO">
+          <span class="kpi-label"><span class="kpi-dot apto"></span>Aptos(as)</span>
+          <b class="num" id="kpi-aptos">—</b>
+          <small id="kpi-aptos-pct">&nbsp;</small>
+        </button>
+        <button type="button" class="kpi" data-ir="avaliados" data-status="INAPTO">
+          <span class="kpi-label"><span class="kpi-dot inapto"></span>Inaptos(as)</span>
+          <b class="num" id="kpi-inaptos">—</b>
+          <small id="kpi-inaptos-pct">&nbsp;</small>
+        </button>
+        <button type="button" class="kpi" data-ir="ausencias">
+          <span class="kpi-label"><span class="kpi-dot na"></span>Não aval. e ausentes</span>
+          <b class="num" id="kpi-na-aus">—</b>
+          <small id="kpi-na-aus-sub">&nbsp;</small>
+        </button>
+        <button type="button" class="kpi" data-ir="pendentes">
+          <span class="kpi-label"><span class="kpi-dot pend"></span>Sem situação</span>
+          <b class="num" id="kpi-pendentes">—</b>
+          <small id="kpi-pendentes-sub">&nbsp;</small>
+        </button>
+      </div>
+    </section>
+
+    <section id="secao-bops-mini" class="panel view noprint" data-view="resumo" data-p="" aria-labelledby="h-bops-mini">
+      <div class="mini-bops">
+        <div>
+          <h2 id="h-bops-mini" style="margin:0;font-size:16px;font-weight:700;">Envio das Atas pelas BOps</h2>
+          <div class="prog-top" style="margin:8px 0 6px;">
+            <span data-bop="status">Carregando…</span>
+            <span class="num" data-bop="pct">—</span>
+          </div>
+          <div class="prog-track"><div class="prog-fill" data-bop="barra"></div></div>
+        </div>
+        <button type="button" class="btn" data-ir="bops">Ver situação das bases</button>
+      </div>
+    </section>
+
+    <!-- ═════ AVALIADOS ═════ -->
+    <section id="secao-avaliados" class="panel view" data-view="avaliados" data-p="ata completo" aria-labelledby="h-avaliados">
+      <div class="panel-head">
+        <div>
+          <h2 id="h-avaliados"><span class="print-num">1. </span>Militares avaliados</h2>
+          <p id="avaliados-count">—</p>
+        </div>
+      </div>
+
+      <div class="filters noprint">
+        <label class="search">
+          <span class="sr-only">Buscar militar</span>
+          <svg class="ic" aria-hidden="true"><use href="#i-search"/></svg>
+          <input type="search" id="filtro-busca" class="in" placeholder="Buscar por nome, posto ou matrícula" autocomplete="off" />
+        </label>
+        <div class="pills-scroll">
+          <div class="view-pills" role="group" aria-label="Filtrar por situação">
+            <button type="button" class="pill" data-filtro-status="ALL" aria-pressed="true">Todos</button>
+            <button type="button" class="pill" data-filtro-status="APTO" aria-pressed="false">Aptos</button>
+            <button type="button" class="pill" data-filtro-status="INAPTO" aria-pressed="false">Inaptos</button>
+          </div>
+        </div>
+        <div class="filters-row">
+          <select id="filtro-sexo" class="in" aria-label="Sexo">
+            <option value="ALL">Todos os sexos</option>
+            <option value="Masculino">Masculino</option>
+            <option value="Feminino">Feminino</option>
+          </select>
+          <select id="filtro-faixa" class="in" aria-label="Faixa etária">
+            <option value="ALL">Todas as faixas</option>
+          </select>
+        </div>
+        <button type="button" class="link-btn" id="limpar-filtros" hidden>Limpar filtros</button>
+      </div>
+
+      <div class="tw">
+        <table class="tbl" id="tabela-avaliados">
+          <thead>
+            <tr>
+              <th class="c">Ord</th>
+              <th>Posto/Grad e nome</th>
+              <th>Sexo, idade e faixa</th>
+              <th class="c">Barra / Apoio</th>
+              <th class="c">Abdominal</th>
+              <th class="c">Corrida</th>
+              <th class="c">Soma</th>
+              <th class="c">Média</th>
+              <th class="c">Parecer</th>
+            </tr>
+          </thead>
+          <tbody id="avaliados-tbody"></tbody>
+        </table>
+      </div>
+      <div id="avaliados-empty" class="empty" hidden></div>
+    </section>
+
+    <!-- ═════ AUSÊNCIAS ═════ -->
+    <div class="pair view" data-view="ausencias" data-p="ata completo">
+      <section id="secao-nao-avaliados" class="panel" aria-labelledby="h-na">
+        <div class="panel-head">
+          <div>
+            <h2 id="h-na"><span class="print-num">2. </span>Não avaliados</h2>
+            <p id="nao-avaliados-count">—</p>
+          </div>
+        </div>
+        <ul class="rows" id="nao-avaliados-lista"></ul>
+        <p id="nao-avaliados-empty" class="empty" hidden>Nenhum militar registrado como não avaliado nesta Ata.</p>
+      </section>
+
+      <section id="secao-ausentes" class="panel" aria-labelledby="h-aus">
+        <div class="panel-head">
+          <div>
+            <h2 id="h-aus"><span class="print-num">3. </span>Ausentes</h2>
+            <p id="ausentes-count">—</p>
+          </div>
+        </div>
+        <ul class="rows" id="ausentes-lista"></ul>
+        <p id="ausentes-empty" class="empty" hidden>Nenhum militar registrado como ausente nesta Ata.</p>
+      </section>
+    </div>
+
+    <!-- ═════ PENDENTES ═════ -->
+    <section id="secao-pendentes" class="panel view" data-view="pendentes" data-p="pendentes completo" aria-labelledby="h-pend">
+      <div class="panel-head">
+        <div>
+          <h2 id="h-pend">Pendentes · efetivo sem situação definida</h2>
+          <p id="pendentes-count">—</p>
+        </div>
+      </div>
+      <ul class="rows" id="pendentes-lista"></ul>
+      <p id="pendentes-empty" class="empty" hidden>Todos os policiais do efetivo possuem situação definida nesta Ata.</p>
+    </section>
+
+    <!-- ═════ BOPS ═════ -->
+    <section id="secao-bops" class="panel view" data-view="bops" data-p="bops completo" aria-labelledby="h-bops">
+      <div class="panel-head">
+        <div>
+          <h2 id="h-bops">Situação das Bases Operacionais (BOps)</h2>
+          <p>Recebimento das Atas pelas Bases Operacionais do BPMRv.</p>
+        </div>
+        <div class="pills-scroll noprint">
+          <div class="view-pills" role="group" aria-label="Filtrar bases">
+            <button type="button" class="pill" data-filtro-bop="ALL" aria-pressed="true">Todas (<span data-bop="total">—</span>)</button>
+            <button type="button" class="pill" data-filtro-bop="ENVIADA" aria-pressed="false">Enviadas (<span data-bop="env">—</span>)</button>
+            <button type="button" class="pill" data-filtro-bop="PENDENTE" aria-pressed="false">Pendentes (<span data-bop="pen">—</span>)</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="bops-resumo">
+        <div>
+          <div class="mut" style="font-size:12.5px;font-weight:600;">Entrega das Atas</div>
+          <div><b class="num big" data-bop="env">—</b> <span>de <strong class="num" data-bop="total">—</strong> bases enviaram</span></div>
+        </div>
+        <div>
+          <div class="prog-top"><span data-bop="status">Carregando…</span><span class="num" data-bop="pct">—</span></div>
+          <div class="prog-track"><div class="prog-fill" data-bop="barra"></div></div>
+        </div>
+      </div>
+
+      <div id="bops-grid" class="bops-grid"></div>
+    </section>
+  </main>
+
+  <div class="menu-list noprint" id="menu-pdf" hidden>
+    <button type="button" data-imprimir="completo">Relatório completo<small>Ata, pendentes e situação das BOps</small></button>
+    <button type="button" data-imprimir="ata">Somente a Ata do TAF<small>Resumo, avaliados, não avaliados e ausentes</small></button>
+    <button type="button" data-imprimir="pendentes">Somente pendentes<small>Efetivo sem situação definida</small></button>
+    <button type="button" data-imprimir="bops">Somente situação das BOps<small>Envio das Atas pelas 12 bases</small></button>
+  </div>
+
+  <script>
+    (() => {
+      'use strict';
+
+      /* ═════ Configuração ═════ */
+      const FIREBASE_CONFIG = {
+        apiKey: "AIzaSyADdSGtfpY21SNo7xjJlXAu9rSLrjeBW2g",
+        authDomain: "taf-bpmrv.firebaseapp.com",
+        projectId: "taf-bpmrv",
+        storageBucket: "taf-bpmrv.firebasestorage.app",
+        messagingSenderId: "720035659679",
+        appId: "1:720035659679:web:78848a1d6c29b8c5f6c7aa"
+      };
+      const APP_NAME = 'taf_consulta_chefia_bpmrv';
+      const SDK_BASE = 'https://www.gstatic.com/firebasejs/10.12.2';
+
+      const COL = {
+        atas: 'taf_bpmrv_atas',
+        lancamentos: 'taf_bpmrv_ata_lancamentos',
+        efetivo: 'taf_bpmrv_efetivo',
+        bops: 'taf_bpmrv_controle_bops'
+      };
+
+      const UNIDADE = 'BATALHÃO DE POLÍCIA MILITAR RODOVIÁRIA - BPMRV';
+
+      const BASES_OP = [
+        { id: 'bop_amambai',        nome: 'BOp Amambai',        regiao: 'Amambai - MS' },
+        { id: 'bop_angelica',       nome: 'BOp Angélica',       regiao: 'Angélica - MS' },
+        { id: 'bop_bonito',         nome: 'BOp Bonito',         regiao: 'Bonito - MS' },
+        { id: 'bop_chap_do_sul',    nome: 'BOp Chap. do Sul',   regiao: 'Chapadão do Sul - MS' },
+        { id: 'bop_dourados',       nome: 'BOp Dourados',       regiao: 'Dourados - MS' },
+        { id: 'bop_maracaju',       nome: 'BOp Maracaju',       regiao: 'Maracaju - MS' },
+        { id: 'bop_nova_andradina', nome: 'BOp Nova Andradina', regiao: 'Nova Andradina - MS' },
+        { id: 'bop_paranaiba',      nome: 'BOp Paranaíba',      regiao: 'Paranaíba - MS' },
+        { id: 'bop_ponta_pora',     nome: 'BOp Ponta Porã',     regiao: 'Ponta Porã - MS' },
+        { id: 'bop_sede',           nome: 'BOp Sede',           regiao: 'Campo Grande - MS' },
+        { id: 'bop_tres_lagoas',    nome: 'BOp Três Lagoas',    regiao: 'Três Lagoas - MS' },
+        { id: 'tor',                nome: 'TOR',                regiao: 'Campo Grande - MS' }
+      ];
+
+      const RANK_POSTO = {
+        CELPM: 1, CEL: 1, TCPM: 2, TC: 2, MAJPM: 3, MAJ: 3,
+        CAPPM: 4, CAP: 4, '1TENPM': 5, '1TEN': 5, '2TENPM': 6, '2TEN': 6,
+        ASPOFPM: 7, ASP: 7, STPM: 8, ST: 8, '1SGTPM': 9, '1SGT': 9,
+        '2SGTPM': 10, '2SGT': 10, '3SGTPM': 11, '3SGT': 11, CBPM: 12, CB: 12,
+        SDPM: 13, SD: 13, ALSDPM: 14, ALSD: 14
+      };
+
+      const FAIXAS = ['Até 25', '26 a 30', '31 a 35', '36 a 40', '41 a 45', '46 a 50', 'Acima de 51'];
+      const VIEWS = ['resumo', 'avaliados', 'ausencias', 'pendentes', 'bops'];
+
+      /* ═════ Estado ═════ */
+      const state = {
+        sdk: null,
+        db: null,
+        carregado: false,
+        carregando: false,
+        atas: [],
+        lancPorAta: new Map(),
+        efetivo: [],
+        bops: {},
+        ataId: '',
+        view: 'resumo',
+        filtros: { busca: '', status: 'ALL', sexo: 'ALL', faixa: 'ALL' },
+        filtroBop: 'ALL'
+      };
+      const derivados = new Map();
+
+      /* ═════ Utilitários ═════ */
+      const $ = id => document.getElementById(id);
+      const $$ = (sel, raiz = document) => Array.from(raiz.querySelectorAll(sel));
+
+      const esc = valor => String(valor ?? '')
+        .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+
+      const norm = valor => String(valor ?? '')
+        .normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().trim();
+
+      const fmtPt = (num, casas = 1) => {
+        const v = Number.isFinite(Number(num)) ? Number(num) : 0;
+        return v.toFixed(casas).replace('.', ',');
+      };
+
+      const fmtDataBR = iso => {
+        if (!iso) return '—';
+        const m = String(iso).match(/^(\d{4})-(\d{2})-(\d{2})/);
+        return m ? `${m[3]}/${m[2]}/${m[1]}` : String(iso);
+      };
+
+      const pad2 = n => String(n).padStart(2, '0');
+      const vazio = v => v === null || v === undefined || v === '';
+      const nomeCompleto = (posto, nome) => `${posto ? posto + ' ' : ''}${nome || ''}`.trim();
+
+      const postoRank = posto => RANK_POSTO[String(posto || '').toUpperCase().replace(/[^A-Z0-9]/g, '')] ?? 999;
+
+      const compareSenioridade = (a, b) => {
+        const diff = postoRank(a.posto || a.postoGraduacao) - postoRank(b.posto || b.postoGraduacao);
+        return diff || String(a.nome || '').localeCompare(String(b.nome || ''), 'pt-BR');
+      };
+
+      const periodoPeso = periodo => (periodo === 'NOVEMBRO/DEZEMBRO' ? 2 : 1);
+
+      const ordemAtas = (a, b) => {
+        if (a.status === 'ATIVA' && b.status !== 'ATIVA') return -1;
+        if (b.status === 'ATIVA' && a.status !== 'ATIVA') return 1;
+        const ano = Number(b.ano || 0) - Number(a.ano || 0);
+        return ano || periodoPeso(b.periodo) - periodoPeso(a.periodo);
+      };
+
+      const limparNomeDup = valor => norm(valor)
+        .replace(/(cel|tc|maj|cap|1ten|2ten|asp|st|1sgt|2sgt|3sgt|sgt|cb|sd|al|pm)/g, ' ')
+        .replace(/[^a-z0-9 ]+/g, ' ').replace(/\s+/g, ' ').trim();
+
+      const nomesIguaisEstrito = (a, b) => {
+        if (!a || !b) return false;
+        if (a === b) return true;
+        const tA = a.split(' ').filter(Boolean);
+        const tB = b.split(' ').filter(Boolean);
+        if (tA.length < 2 || tB.length < 2) return false;
+        if (tA[tA.length - 1] !== tB[tB.length - 1]) return false;
+        const fA = tA[0], fB = tB[0];
+        if (/^[a-z]$/.test(fA) && !/^[a-z]$/.test(fB)) return fB.startsWith(fA);
+        if (/^[a-z]$/.test(fB) && !/^[a-z]$/.test(fA)) return fA.startsWith(fB);
+        return fA === fB;
+      };
+
+      const setText = (id, texto) => { const el = $(id); if (el) el.textContent = texto; };
+
+      const debounce = (fn, ms) => {
+        let t;
+        return (...args) => { clearTimeout(t); t = setTimeout(() => fn(...args), ms); };
+      };
+
+      /* ═════ Firebase (carregado sob demanda) ═════ */
+      let sdkPromise = null;
+      function carregarSdk() {
+        if (!sdkPromise) {
+          sdkPromise = Promise.all([
+            import(`${SDK_BASE}/firebase-app.js`),
+            import(`${SDK_BASE}/firebase-firestore-lite.js`)
+          ]).then(([app, fs]) => ({ ...app, ...fs }));
+          sdkPromise.catch(() => { sdkPromise = null; });
+        }
+        return sdkPromise;
+      }
+
+      function obterDb(sdk) {
+        if (!state.db) {
+          const app = sdk.getApps().find(a => a.name === APP_NAME) || sdk.initializeApp(FIREBASE_CONFIG, APP_NAME);
+          state.db = sdk.getFirestore(app);
+        }
+        return state.db;
+      }
+
+      const docParaObjeto = d => ({ id: d.id, ...d.data() });
+
+      /* ═════ Status e avisos ═════ */
+      function setStatus(estado, texto) {
+        $('status-dot').dataset.state = estado;
+        setText('status-texto', texto);
+      }
+
+      function mostrarAviso(texto) {
+        setText('aviso-texto', texto);
+        $('aviso').hidden = false;
+      }
+
+      /* ═════ Carregamento de dados ═════ */
+      async function carregarDados() {
+        if (state.carregando) return;
+        state.carregando = true;
+        $('btn-atualizar').setAttribute('aria-busy', 'true');
+        $('aviso').hidden = true;
+        setStatus('loading', 'BPMRv · Atualizando dados…');
+
+        try {
+          const sdk = await carregarSdk();
+          state.sdk = sdk;
+          const db = obterDb(sdk);
+          const ler = nome => sdk.getDocs(sdk.collection(db, nome));
+
+          const [sAtas, sLanc, sEf, sBops] = await Promise.all([
+            ler(COL.atas), ler(COL.lancamentos), ler(COL.efetivo), ler(COL.bops)
+          ]);
+
+          state.atas = sAtas.docs.map(docParaObjeto);
+          state.efetivo = sEf.docs.map(docParaObjeto);
+
+          state.lancPorAta = new Map();
+          sLanc.docs.forEach(d => {
+            const lanc = docParaObjeto(d);
+            const chave = String(lanc.ataId || '').trim();
+            if (!state.lancPorAta.has(chave)) state.lancPorAta.set(chave, []);
+            state.lancPorAta.get(chave).push(lanc);
+          });
+
+          const bops = {};
+          sBops.forEach(doc => {
+            const data = doc.data();
+            if (data && data.marcada) bops[doc.id] = { marcada: true, dataHora: data.dataHora || '' };
+          });
+          state.bops = bops;
+
+          derivados.clear();
+          state.carregado = true;
+
+          if (!state.ataId || !state.atas.some(a => a.id === state.ataId)) state.ataId = escolherAtaPadrao();
+
+          renderSeletor();
+          renderAta();
+          renderBops();
+
+          const hora = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+          setStatus('ok', `BPMRv · Sincronizado às ${hora}`);
+        } catch (err) {
+          console.error('Erro ao carregar dados de consulta:', err);
+          setStatus('error', 'BPMRv · Sem conexão');
+          mostrarAviso(state.carregado
+            ? 'Não foi possível atualizar. Os dados exibidos podem estar desatualizados.'
+            : 'Não foi possível carregar os dados. Verifique sua conexão e tente novamente.');
+          if (!state.carregado) {
+            setText('ata-meta-box', '');
+            $('ata-meta-box').innerHTML = '<p class="empty"><b>Dados indisponíveis</b>Use “Tentar novamente” quando a conexão voltar.</p>';
+          }
+        } finally {
+          state.carregando = false;
+          $('btn-atualizar').removeAttribute('aria-busy');
+        }
+      }
+
+      /* ═════ Seleção da Ata ═════ */
+      function ataDaUrl() {
+        try {
+          const p = new URLSearchParams(window.location.search);
+          return (p.get('ata') || p.get('ataId') || p.get('id') || '').trim();
+        } catch (e) { return ''; }
+      }
+
+      function escolherAtaPadrao() {
+        const doUrl = ataDaUrl();
+        if (doUrl && state.atas.some(a => a.id === doUrl)) return doUrl;
+        const ativa = state.atas.find(a => a.status === 'ATIVA');
+        if (ativa) return ativa.id;
+        return state.atas.slice().sort(ordemAtas)[0]?.id || '';
+      }
+
+      function rotuloAta(a) {
+        return `TAF · ${a.periodo || ''} ${a.ano || ''}`.trim();
+      }
+
+      function renderSeletor() {
+        const sel = $('seletor-ata');
+        if (!state.atas.length) {
+          sel.innerHTML = '<option value="">Nenhuma Ata encontrada</option>';
+          return;
+        }
+        sel.innerHTML = state.atas.slice().sort(ordemAtas).map(a =>
+          `<option value="${esc(a.id)}">${esc(rotuloAta(a))} (${a.status === 'ATIVA' ? 'em andamento' : 'encerrada'})</option>`
+        ).join('');
+        sel.value = state.ataId;
+      }
+
+      function sincronizarUrl() {
+        try {
+          const url = new URL(window.location.href);
+          if (state.ataId) url.searchParams.set('ata', state.ataId);
+          history.replaceState(null, '', url);
+        } catch (e) { /* ambiente sem History API */ }
+      }
+
+      /* ═════ Cálculos por Ata (com cache) ═════ */
+      function calcularPendentes(regs) {
+        if (!state.efetivo.length) return [];
+        const mats = new Set();
+        const nomes = [];
+        regs.forEach(r => {
+          const bruto = String(r.re || r.mat || '');
+          const dig = bruto.replace(/\D+/g, '');
+          const raw = bruto.trim().toLowerCase();
+          if (dig) mats.add(dig);
+          if (raw) mats.add(raw);
+          const nome = limparNomeDup(r.nome || '');
+          if (nome) nomes.push(nome);
+        });
+
+        return state.efetivo.filter(p => {
+          const bruto = String(p.matricula || '');
+          const dig = bruto.replace(/\D+/g, '');
+          const raw = bruto.trim().toLowerCase();
+          if ((dig && mats.has(dig)) || (raw && mats.has(raw))) return false;
+          const nome = limparNomeDup(p.nome || '');
+          return !(nome && nomes.some(n => nomesIguaisEstrito(nome, n)));
+        }).sort(compareSenioridade);
+      }
+
+      function derivar(ataId) {
+        if (derivados.has(ataId)) return derivados.get(ataId);
+
+        const regs = state.lancPorAta.get(ataId) || [];
+        const avaliados = [], naoAval = [], ausentes = [];
+        regs.forEach(r => {
+          if (r.situacaoTaf === 'NAO_AVALIADO') naoAval.push(r);
+          else if (r.situacaoTaf === 'AUSENTE') ausentes.push(r);
+          else avaliados.push(r);
+        });
+        avaliados.sort(compareSenioridade);
+        naoAval.sort(compareSenioridade);
+        ausentes.sort(compareSenioridade);
+
+        const pendentes = calcularPendentes(regs);
+        const masc = avaliados.filter(r => r.sexo === 'Masculino').length;
+        const aptos = avaliados.filter(r => Boolean(r.isApto)).length;
+
+        const d = {
+          avaliados: avaliados.map(r => ({ r, busca: norm(`${r.posto || ''} ${r.nome || ''} ${r.re || ''} ${r.mat || ''}`) })),
+          naoAval,
+          ausentes,
+          pendentes,
+          kpi: {
+            avaliados: avaliados.length,
+            masc,
+            fem: avaliados.length - masc,
+            aptos,
+            inaptos: avaliados.length - aptos
+          }
+        };
+        derivados.set(ataId, d);
+        return d;
+      }
+
+      /* ═════ Renderização ═════ */
+      function renderAta() {
+        const ata = state.atas.find(a => a.id === state.ataId) || null;
+        const d = derivar(state.ataId);
+        renderMeta(ata);
+        renderKpis(d);
+        renderAvaliados();
+        renderListaSimples('nao-avaliados', d.naoAval, r => ({
+          titulo: nomeCompleto(r.posto, r.nome),
+          sub: `Mat. ${(r.re || r.mat || '—').trim()}`,
+          chip: `<span class="chip amber">${esc((r.parecerTexto || r.parecerTipo || 'NÃO AVALIADO').toUpperCase())}</span>`
+        }), `${d.naoAval.length} registro(s)`);
+        renderListaSimples('ausentes', d.ausentes, r => ({
+          titulo: nomeCompleto(r.posto, r.nome),
+          sub: `Mat. ${(r.re || r.mat || '—').trim()}`,
+          chip: '<span class="chip rose">AUSENTE</span>'
+        }), `${d.ausentes.length} registro(s)`);
+        renderListaSimples('pendentes', d.pendentes, p => ({
+          titulo: nomeCompleto(p.postoGraduacao, p.nome),
+          sub: `Mat. ${(p.matricula || '—').trim()} · ${p.sexo || '—'}`,
+          chip: '<span class="chip amber">Pendente</span>'
+        }), `${d.pendentes.length} militar(es) pendente(s) de lançamento`);
+        atualizarBadges(d);
+      }
+
+      function renderMeta(ata) {
+        const box = $('ata-meta-box');
+        if (!ata) {
+          box.innerHTML = '<p class="empty"><b>Nenhuma Ata selecionada</b>Escolha uma Ata na lista acima.</p>';
+          return;
+        }
+
+        const ativa = ata.status === 'ATIVA';
+        const badgeStatus = ativa
+          ? '<span class="badge ativa">Ata em andamento</span>'
+          : `<span class="badge encerrada">Ata encerrada · Fechamento: ${esc(fmtDataBR(ata.dataFechamento))}</span>`;
+        const badgeBcg = ata.bcgNumero
+          ? `<span class="badge bcg">BCG Nº ${esc(ata.bcgNumero)} · ${esc(fmtDataBR(ata.bcgData))}</span>`
+          : (!ativa ? '<span class="badge warn">BCG pendente</span>' : '');
+
+        const comissao = (Array.isArray(ata.comissao) ? ata.comissao : []).slice().sort((a, b) =>
+          a.funcao === 'PRESIDENTE' ? -1 : b.funcao === 'PRESIDENTE' ? 1 : postoRank(a.postoGraduacao) - postoRank(b.postoGraduacao));
+
+        const comissaoHtml = comissao.length
+          ? comissao.map(m => {
+              const posto = esc((m.postoGraduacao || '').toUpperCase());
+              const nome = esc((m.nome || '').toUpperCase());
+              const guerra = esc((m.nomeGuerra || '').toUpperCase());
+              const mat = esc((m.matricula || '').trim());
+              const funcao = esc((m.funcao || '').toUpperCase());
+              const nomeDestaque = guerra && nome.includes(guerra)
+                ? nome.replace(guerra, `<strong>${guerra}</strong>`)
+                : `${nome}${guerra ? ` (<strong>${guerra}</strong>)` : ''}`;
+              return `<div class="comissao-item">${posto} ${nomeDestaque}${mat ? ` - ${mat}` : ''}${funcao ? ` – <strong>${funcao}</strong>` : ''}</div>`;
+            }).join('')
+          : '<div class="comissao-item"><small>Comissão não informada nesta Ata.</small></div>';
+
+        box.innerHTML = `
+          <div>
+            <div class="badges">${badgeStatus}${badgeBcg}</div>
+            <h2>${esc(rotuloAta(ata))}</h2>
+            <small>Unidade: ${esc(ata.unidade || UNIDADE)}</small>
+          </div>
+          <details class="comissao">
+            <summary>Comissão avaliadora${comissao.length ? ` (${comissao.length})` : ''}<svg class="ic" aria-hidden="true"><use href="#i-chevron"/></svg></summary>
+            <div class="comissao-lista">${comissaoHtml}</div>
+          </details>`;
+      }
+
+      function renderKpis(d) {
+        const { avaliados, masc, fem, aptos, inaptos } = d.kpi;
+        const naoAus = d.naoAval.length + d.ausentes.length;
+        const pend = d.pendentes.length;
+        const totalEf = state.efetivo.length;
+        const pct = n => (avaliados ? fmtPt((n / avaliados) * 100, 1) : '0,0');
+
+        setText('kpi-avaliados', String(avaliados));
+        setText('kpi-avaliados-sub', `${masc} Masc · ${fem} Fem`);
+        setText('kpi-aptos', String(aptos));
+        setText('kpi-aptos-pct', `${pct(aptos)}% de aprovação`);
+        setText('kpi-inaptos', String(inaptos));
+        setText('kpi-inaptos-pct', `${pct(inaptos)}% dos avaliados`);
+        setText('kpi-na-aus', String(naoAus));
+        setText('kpi-na-aus-sub', `${d.naoAval.length} Não aval. · ${d.ausentes.length} Ausentes`);
+        setText('kpi-pendentes', String(pend));
+        setText('kpi-pendentes-sub', totalEf
+          ? `${Math.max(0, totalEf - pend)}/${totalEf} do efetivo lançados`
+          : 'Efetivo não carregado');
+        setText('kpi-resumo', totalEf
+          ? `${totalEf} militares no efetivo · toque em um indicador para ver a lista`
+          : 'Toque em um indicador para ver a lista');
+
+        const partes = [['s-apto', aptos, 'aptos'], ['s-inapto', inaptos, 'inaptos'], ['s-na', naoAus, 'não avaliados ou ausentes'], ['s-pend', pend, 'sem situação']];
+        const dist = $('dist');
+        dist.innerHTML = partes.filter(p => p[1] > 0)
+          .map(p => `<span class="${p[0]}" style="flex:${p[1]} 1 0"></span>`).join('');
+        dist.setAttribute('aria-label', `Situação do efetivo: ${partes.map(p => `${p[1]} ${p[2]}`).join(', ')}`);
+      }
+
+      function filtrosAtivos() {
+        const f = state.filtros;
+        return Boolean(f.busca) || f.status !== 'ALL' || f.sexo !== 'ALL' || f.faixa !== 'ALL';
+      }
+
+      function renderAvaliados() {
+        const d = derivar(state.ataId);
+        const { busca, status, sexo, faixa } = state.filtros;
+        const termo = norm(busca);
+
+        const lista = d.avaliados.filter(({ r, busca: hay }) => {
+          if (status === 'APTO' && !r.isApto) return false;
+          if (status === 'INAPTO' && r.isApto) return false;
+          if (sexo !== 'ALL' && r.sexo !== sexo) return false;
+          if (faixa !== 'ALL' && r.faixaEtaria !== faixa) return false;
+          return !termo || hay.includes(termo);
+        });
+
+        setText('avaliados-count', filtrosAtivos()
+          ? `${lista.length} de ${d.avaliados.length} avaliado(s)`
+          : `${d.avaliados.length} avaliado(s)`);
+        $('limpar-filtros').hidden = !filtrosAtivos();
+
+        const tbody = $('avaliados-tbody');
+        const vazioEl = $('avaliados-empty');
+        const tabela = $('tabela-avaliados').parentElement;
+
+        if (!lista.length) {
+          tbody.innerHTML = '';
+          tabela.hidden = true;
+          vazioEl.hidden = false;
+          vazioEl.innerHTML = d.avaliados.length
+            ? '<b>Nenhum militar encontrado</b>Ajuste a busca ou limpe os filtros para ver todos os avaliados.'
+            : '<b>Nenhum militar avaliado</b>Ainda não há avaliados lançados nesta Ata.';
+          return;
+        }
+        tabela.hidden = false;
+        vazioEl.hidden = true;
+
+        const prova = (valor, pts, unidade, rotulo) => vazio(valor)
+          ? '<span class="mut">—</span>'
+          : `<span class="lbl">${esc(rotulo)}</span><b class="num">${esc(valor)}${esc(unidade)}</b><span class="pts num">${fmtPt(pts, 1)} pts</span>`;
+
+        tbody.innerHTML = lista.map(({ r }, i) => {
+          const p = r.pontuacoes || {};
+          const idade = vazio(r.idade) ? '—' : `${esc(r.idade)} anos`;
+          const modalidade = r.modalidadeBraco === 'barra' ? 'Barra fixa' : 'Apoio';
+          return `
+            <tr class="${r.isApto ? '' : 'is-inapto'}">
+              <td class="c num mut col-ord">${pad2(i + 1)}</td>
+              <td class="col-mil"><b>${esc(nomeCompleto(r.posto, r.nome))}</b><small>Mat. ${esc((r.re || r.mat || '—').trim())}</small></td>
+              <td class="col-per"><span class="chip">${esc(r.sexo || '—')}</span><small>${idade} · ${esc(r.faixaEtaria || '—')}</small></td>
+              <td class="c col-prova">${prova(r.bracoValor, p.braco ?? 0, ' rep.', modalidade)}</td>
+              <td class="c col-prova">${prova(r.abdominal, p.abdominal ?? 0, ' rep.', 'Abdominal')}</td>
+              <td class="c col-prova">${prova(r.corrida, p.corrida ?? 0, 'm', 'Corrida')}</td>
+              <td class="c num col-sum" data-label="Soma">${fmtPt(r.somaNotas, 1)}</td>
+              <td class="c num col-sum" data-label="Média"><b>${fmtPt(r.mediaFinal, 2)}</b></td>
+              <td class="c col-par"><span class="st ${r.isApto ? 'ok' : 'no'}">${esc(r.statusLabel || (r.isApto ? 'APTO' : 'INAPTO'))}</span></td>
+            </tr>`;
+        }).join('');
+      }
+
+      function renderListaSimples(prefixo, itens, mapear, contagem) {
+        setText(`${prefixo}-count`, contagem);
+        const ul = $(`${prefixo}-lista`);
+        const vazioEl = $(`${prefixo}-empty`);
+        vazioEl.hidden = itens.length > 0;
+        ul.hidden = itens.length === 0;
+        ul.innerHTML = itens.map((item, i) => {
+          const { titulo, sub, chip } = mapear(item);
+          return `<li class="row"><span class="ord num">${pad2(i + 1)}</span><div class="who"><b>${esc(titulo)}</b><small>${esc(sub)}</small></div>${chip}</li>`;
+        }).join('');
+      }
+
+      function atualizarBadges(d) {
+        const bopsPend = state.carregado ? BASES_OP.filter(b => !state.bops[b.id]?.marcada).length : 0;
+        const valores = { ausencias: d.naoAval.length + d.ausentes.length, pendentes: d.pendentes.length, bops: bopsPend };
+        $$('[data-badge]').forEach(el => {
+          const n = valores[el.dataset.badge] || 0;
+          el.hidden = !n;
+          el.textContent = String(n);
+        });
+      }
+
+      function renderBops() {
+        const total = BASES_OP.length;
+        const enviadas = BASES_OP.filter(b => state.bops[b.id]?.marcada).length;
+        const pendentes = total - enviadas;
+        const pct = Math.round((enviadas / total) * 100);
+        const status = enviadas === total ? `Todas as ${total} bases enviaram a Ata!` : `${pendentes} base(s) pendente(s) de envio`;
+
+        const valores = { total: String(total), env: String(enviadas), pen: String(pendentes), pct: `${pct}%`, status };
+        $$('[data-bop]').forEach(el => {
+          const chave = el.dataset.bop;
+          if (chave === 'barra') el.style.width = `${pct}%`;
+          else el.textContent = valores[chave];
+        });
+
+        const lista = BASES_OP.filter(b => {
+          const env = Boolean(state.bops[b.id]?.marcada);
+          return state.filtroBop === 'ENVIADA' ? env : state.filtroBop === 'PENDENTE' ? !env : true;
+        });
+
+        $('bops-grid').innerHTML = lista.length
+          ? lista.map(b => {
+              const info = state.bops[b.id];
+              const env = Boolean(info?.marcada);
+              return `
+                <article class="bop ${env ? 'enviada' : ''}">
+                  <div class="bop-top">
+                    <h3>${esc(b.nome)}</h3>
+                    <span class="st ${env ? 'ok' : 'no'}">${env ? 'ENVIADA' : 'PENDENTE'}</span>
+                  </div>
+                  <div class="bop-meta">${env ? `Recebido em ${esc(info.dataHora || 'data não informada')}` : `Pendente · ${esc(b.regiao)}`}</div>
+                </article>`;
+            }).join('')
+          : '<p class="empty">Nenhuma base neste filtro.</p>';
+
+        atualizarBadges(derivar(state.ataId));
+      }
+
+      /* ═════ Navegação por abas ═════ */
+      function viewDoHash() {
+        const v = window.location.hash.slice(1);
+        return VIEWS.includes(v) ? v : 'resumo';
+      }
+
+      function aplicarView(view, { rolar = true } = {}) {
+        state.view = view;
+        document.body.dataset.view = view;
+        $$('.view').forEach(el => el.classList.toggle('is-active', el.dataset.view === view));
+        $$('[data-tab]').forEach(el => {
+          if (el.dataset.tab === view) el.setAttribute('aria-current', 'page');
+          else el.removeAttribute('aria-current');
+        });
+        if (rolar) window.scrollTo(0, 0);
+      }
+
+      function irPara(view) {
+        if (viewDoHash() === view && window.location.hash.slice(1) === view) aplicarView(view);
+        else window.location.hash = view;
+      }
+
+      /* ═════ Filtros ═════ */
+      function sincronizarFiltrosUi() {
+        const f = state.filtros;
+        $('filtro-busca').value = f.busca;
+        $('filtro-sexo').value = f.sexo;
+        $('filtro-faixa').value = f.faixa;
+        $$('[data-filtro-status]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.filtroStatus === f.status)));
+      }
+
+      function limparFiltros() {
+        state.filtros = { busca: '', status: 'ALL', sexo: 'ALL', faixa: 'ALL' };
+        sincronizarFiltrosUi();
+        renderAvaliados();
+      }
+
+      /* ═════ Impressão / PDF ═════ */
+      function textoTituloImpressao(modo) {
+        const ata = state.atas.find(a => a.id === state.ataId);
+        const t = (ata ? rotuloAta(ata).replace('TAF · ', 'TAF ') : 'Ata TAF').toUpperCase();
+        if (modo === 'bops') return 'CONSULTA - SITUAÇÃO DE ENVIO DE ATAS (BOPS)';
+        if (modo === 'pendentes') return `CONSULTA - EFETIVO PENDENTE · ${t}`;
+        if (modo === 'ata') return `CONSULTA - ${t}`;
+        return `CONSULTA - ${t} E SITUAÇÃO DAS BOPS`;
+      }
+
+      let detalhesAbertos = [];
+      let filtrosAntesImpressao = null;
+
+      function prepararImpressao() {
+        setText('print-titulo', textoTituloImpressao(document.body.dataset.print || 'completo'));
+        setText('print-subtitulo', `Modo somente consulta · Emitido em ${new Date().toLocaleString('pt-BR')}`);
+        detalhesAbertos = $$('details').filter(d => !d.open);
+        detalhesAbertos.forEach(d => { d.open = true; });
+
+        filtrosAntesImpressao = { ...state.filtros };
+        if (filtrosAtivos()) {
+          state.filtros = { busca: '', status: 'ALL', sexo: 'ALL', faixa: 'ALL' };
+          renderAvaliados();
+        }
+      }
+
+      function finalizarImpressao() {
+        document.body.dataset.print = 'completo';
+        detalhesAbertos.forEach(d => { d.open = false; });
+        detalhesAbertos = [];
+
+        if (filtrosAntesImpressao) {
+          const tinhaFiltro = Boolean(filtrosAntesImpressao.busca)
+            || filtrosAntesImpressao.status !== 'ALL'
+            || filtrosAntesImpressao.sexo !== 'ALL'
+            || filtrosAntesImpressao.faixa !== 'ALL';
+          state.filtros = filtrosAntesImpressao;
+          filtrosAntesImpressao = null;
+          if (tinhaFiltro) {
+            sincronizarFiltrosUi();
+            renderAvaliados();
+          }
+        }
+      }
+
+      function imprimir(modo) {
+        document.body.dataset.print = modo;
+        window.print();
+      }
+
+      /* ═════ Menu de exportação ═════ */
+      function posicionarMenuPdf() {
+        const menu = $('menu-pdf');
+        const botao = $('btn-pdf');
+        if (!menu || !botao || menu.hidden) return;
+
+        const rect = botao.getBoundingClientRect();
+        const margem = 12;
+        const larguraDisponivel = Math.max(220, window.innerWidth - margem * 2);
+        const largura = Math.min(300, larguraDisponivel);
+
+        menu.style.width = `${largura}px`;
+        const left = Math.min(
+          Math.max(margem, rect.right - largura),
+          window.innerWidth - largura - margem
+        );
+        menu.style.left = `${Math.round(left)}px`;
+        menu.style.right = 'auto';
+
+        const top = Math.max(margem, Math.round(rect.bottom + 8));
+        menu.style.top = `${top}px`;
+        menu.style.maxHeight = 'none';
+        menu.style.overflowY = 'visible';
+      }
+
+      function alternarMenu(abrir) {
+        const menu = $('menu-pdf');
+        const botao = $('btn-pdf');
+        const mostrar = typeof abrir === 'boolean' ? abrir : menu.hidden;
+        menu.hidden = !mostrar;
+        botao.setAttribute('aria-expanded', String(mostrar));
+        if (mostrar) {
+          posicionarMenuPdf();
+          menu.querySelector('button')?.focus();
+        }
+      }
+
+      /* ═════ Eventos ═════ */
+      function configurarEventos() {
+        document.addEventListener('click', e => {
+          const alvo = e.target;
+
+          if (!alvo.closest('.menu') && !alvo.closest('#menu-pdf')) alternarMenu(false);
+
+          const imp = alvo.closest('[data-imprimir]');
+          if (imp) { alternarMenu(false); imprimir(imp.dataset.imprimir); return; }
+
+          if (alvo.closest('#btn-pdf')) { alternarMenu(); return; }
+          if (alvo.closest('#btn-atualizar') || alvo.closest('#btn-tentar-novamente')) { carregarDados(); return; }
+          if (alvo.closest('#limpar-filtros')) { limparFiltros(); return; }
+
+          const ir = alvo.closest('[data-ir]');
+          if (ir) {
+            if (ir.dataset.status) {
+              state.filtros = { busca: '', status: ir.dataset.status, sexo: 'ALL', faixa: 'ALL' };
+              sincronizarFiltrosUi();
+              renderAvaliados();
+            }
+            irPara(ir.dataset.ir);
+            return;
+          }
+
+          const fs = alvo.closest('[data-filtro-status]');
+          if (fs) {
+            state.filtros.status = fs.dataset.filtroStatus;
+            sincronizarFiltrosUi();
+            renderAvaliados();
+            return;
+          }
+
+          const fb = alvo.closest('[data-filtro-bop]');
+          if (fb) {
+            state.filtroBop = fb.dataset.filtroBop;
+            $$('[data-filtro-bop]').forEach(b => b.setAttribute('aria-pressed', String(b === fb)));
+            renderBops();
+          }
+        });
+
+        document.addEventListener('keydown', e => {
+          if (e.key === 'Escape' && !$('menu-pdf').hidden) { alternarMenu(false); $('btn-pdf').focus(); }
+        });
+
+        window.addEventListener('resize', () => {
+          if (!$('menu-pdf').hidden) posicionarMenuPdf();
+        });
+
+        window.addEventListener('scroll', () => {
+          if (!$('menu-pdf').hidden) posicionarMenuPdf();
+        }, { passive: true });
+
+        $('seletor-ata').addEventListener('change', e => {
+          state.ataId = e.target.value;
+          sincronizarUrl();
+          renderAta();
+        });
+
+        $('filtro-busca').addEventListener('input', debounce(e => {
+          state.filtros.busca = e.target.value;
+          renderAvaliados();
+        }, 120));
+        $('filtro-sexo').addEventListener('change', e => { state.filtros.sexo = e.target.value; renderAvaliados(); });
+        $('filtro-faixa').addEventListener('change', e => { state.filtros.faixa = e.target.value; renderAvaliados(); });
+
+        window.addEventListener('hashchange', () => aplicarView(viewDoHash()));
+        window.addEventListener('beforeprint', prepararImpressao);
+        window.addEventListener('afterprint', finalizarImpressao);
+
+        let ultimaAtualizacao = Date.now();
+        document.addEventListener('visibilitychange', () => {
+          if (document.visibilityState !== 'visible' || !state.carregado) return;
+          if (Date.now() - ultimaAtualizacao > 10 * 60 * 1000) { ultimaAtualizacao = Date.now(); carregarDados(); }
+        });
+      }
+
+      /* ═════ Inicialização ═════ */
+      function iniciar() {
+        $('filtro-faixa').insertAdjacentHTML('beforeend', FAIXAS.map(f => `<option>${esc(f)}</option>`).join(''));
+        configurarEventos();
+        aplicarView(viewDoHash(), { rolar: false });
+        carregarDados();
+      }
+
+      iniciar();
+    })();
+  </script>
+</body>
+</html>
